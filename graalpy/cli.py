@@ -16,13 +16,9 @@ import threading
 _here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
 
-import trikeshed_contextvars
-import trikeshed_posix
-import trikeshed_signals
+import trikeshed_site
 
-trikeshed_contextvars.install()
-trikeshed_posix.install()
-trikeshed_signals.install()
+trikeshed_site.install()  # the venv's .pth already ran it; repeating it is a no-op
 
 # Anthropic out of the box: with no saved model config, the provider resolves to anthropic and the
 # model to the provider's cost-safe default (Claude Sonnet 5.5). --provider/--model, the saved
@@ -84,7 +80,3 @@ finally:
     if registry is not None and hasattr(registry, "close_all"):
         registry.close_all()
 
-# Leave through SystemExit even on a normal return. A context closed after a plain return finalizes
-# GraalPy's C API and unloads the Rust (PyO3) extensions (jiter, pydantic-core, cryptography); the JVM
-# then dies with SIGSEGV in their thread-local destructors at process exit. The exit path doesn't.
-raise SystemExit(0)

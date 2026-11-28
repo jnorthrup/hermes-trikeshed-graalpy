@@ -1,8 +1,8 @@
+# Copy to <HERMES_HOME>/config.yaml. The key comes from ANTHROPIC_API_KEY in the environment or the
+# Hermes home's .env; never put it here.
 model:
-  provider: nvidia
-  default: nvidia/nemotron-3-ultra-550b-a55b
-  base_url: https://integrate.api.nvidia.com/v1
-  key_env: NVIDIA_API_KEY
+  provider: anthropic
+  default: claude-sonnet-5-5
 auxiliary:
   title_generation:
     model_upgrade_enabled: false

@@ -1,16 +1,16 @@
 # Hermes · TrikeShed GraalPy
 
-The real Hermes agent CLI and TUI running in stock GraalPy, with the narrow TrikeShed bridges kept in [`graalpy/`](graalpy/). The agent loop, tool dispatch, provider SDK, SQLite session store, and upstream Python sources are retained.
+The real Hermes agent CLI, gateway and A2A platform running in embedded GraalPy 25.6.5.1 (Python 3.13.14) on JDK 25, with the narrow TrikeShed bridges kept in [`graalpy/`](graalpy/). The agent loop, tool dispatch, provider SDKs, SQLite store and upstream Python sources are retained.
 
-This repository starts at **NousResearch/hermes-agent `e06df9c2eae6901f4c88f464e0ae6e753c0428b8`**, committed October 13, 2026: the exact revision used for the October 14 port. The complete upstream Git ancestry is preserved. `upstream-port-2026-10-14` marks that baseline.
+This branch tracks **NousResearch/hermes-agent `d6ed9a267f3a6a9edd6664909dbe16b221c31af5`** (November 28, 2026). The October port started from `e06df9c2`; the complete upstream Git ancestry is preserved.
 
-[Port setup, runtime requirements, and limits](graalpy/README.md) · [Normal-terminal agent/tool verification](graalpy/verification/standalone-agent-turn.json) · [Hosted verification](graalpy/verification/hosted-agent-turn.json)
+[Setup, runtime, bridges and limits](graalpy/README.md)
 
-The standalone CLI and hosted path use **one Python Context per OS worker**, GraalPy Community **25.3.4.1 / Python 3.13.14**, and genuine native packages. In a normal OS terminal, NVIDIA `nvidia/nemotron-3-ultra-550b-a55b` completed an agent turn with the real `read_file` tool and a final model reply. Typed `/help`, Enter, native SQLite persistence, and a graceful `/quit` exit were verified. Gateway and desktop operation through GraalPy have not been validated. The original CPython application remains the reference.
+Gradle builds the GraalPy environment and stands in for root `main()`: `cd graalpy/jvm && ./gradlew run -Phermes.args="--version"`. Anthropic is the default provider (`claude-sonnet-5-5`), with the key from `ANTHROPIC_API_KEY`. On a stock OpenJDK GraalPy runs interpreted; the JIT needs a JVMCI JDK. The original CPython application remains the reference.
 
-Provider credentials, profiles, conversation databases, runtime binaries, and local logs are excluded. Configure credentials in your own Hermes home. The imported TrikeShed bridges retain their AGPLv3 license and notice under `graalpy/`; upstream Hermes retains its MIT license.
+Provider credentials, profiles, conversation databases, runtime binaries and local logs are excluded. The imported TrikeShed bridges keep their AGPLv3 license and notice under `graalpy/`; upstream Hermes keeps its MIT license.
 
-GitHub permits one fork per owner in a repository network. The existing `jnorthrup/hermes-agent` fork is preserved; this separately named repository retains upstream history but is not marked as a GitHub network fork.
+GitHub permits one fork per owner in a repository network. The existing `jnorthrup/hermes-agent` fork is preserved; this separately named repository keeps upstream history but is not marked as a GitHub network fork.
 
 ---
 

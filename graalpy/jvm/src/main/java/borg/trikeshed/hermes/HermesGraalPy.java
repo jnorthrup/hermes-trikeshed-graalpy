@@ -28,9 +28,10 @@ public final class HermesGraalPy {
         Path venv = Path.of(System.getProperty("hermes.venv", root.resolve(".graalpy-env/venv").toString()))
                 .toAbsolutePath().normalize();
         String entry = System.getProperty("hermes.entry", "hermes");
-        Path executable = venv.resolve("bin/python");
-        if (!Files.exists(venv.resolve("pyvenv.cfg")))
-            throw new IllegalStateException("no GraalPy venv at " + venv + "; run ./gradlew graalPyInstallPackages");
+        // sys.executable: the venv launcher on this classpath, so Python subprocesses match this process.
+        Path executable = venv.resolve("bin/hermes-python");
+        if (!Files.exists(venv.resolve("pyvenv.cfg")) || !Files.isExecutable(executable))
+            throw new IllegalStateException("no GraalPy venv at " + venv + "; run ./gradlew installHermesPython");
         List<String> argv = new ArrayList<>();
         argv.add(root.resolve("graalpy/cli.py").toString());
         argv.addAll(List.of(args));

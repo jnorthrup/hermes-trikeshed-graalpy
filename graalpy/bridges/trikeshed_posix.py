@@ -1,4 +1,4 @@
-"""Native positional reads for the Hermes modules that call os.pread, which GraalPy 25.6 lacks."""
+"""os.pread, os.makedev, os.major and os.minor for the modules that call them; GraalPy 25.6 lacks all four."""
 
 import ctypes
 import errno
@@ -28,14 +28,41 @@ def pread(fd, length, offset):
             raise OSError(error, os.strerror(error))
 
 
-# Upstream modules whose positional reads need pread; each keeps its own ``os`` name, so only
-# that module sees the adapter and the stock os module stays untouched.
-PREAD_MODULES = ("persistence.sqlite._state.dbfile", "tools.environments.local_secret_handoff")
+# The C library's dev_t encoding (glibc's gnu_dev_* macros; Darwin's 8-bit major, 24-bit minor).
+if sys.platform == "darwin":
+    def makedev(major, minor):
+        return ((operator.index(major) & 0xFF) << 24) | (operator.index(minor) & 0xFFFFFF)
+
+    def major(device):
+        return (operator.index(device) >> 24) & 0xFF
+
+    def minor(device):
+        return operator.index(device) & 0xFFFFFF
+else:
+    def makedev(major, minor):
+        major, minor = operator.index(major), operator.index(minor)
+        return (((major & 0xFFF) << 8) | ((major & 0xFFFFF000) << 32)
+                | (minor & 0xFF) | ((minor & 0xFFFFFF00) << 12))
+
+    def major(device):
+        device = operator.index(device)
+        return ((device >> 8) & 0xFFF) | ((device >> 32) & 0xFFFFF000)
+
+    def minor(device):
+        device = operator.index(device)
+        return (device & 0xFF) | ((device >> 12) & 0xFFFFFF00)
+
+
+# Modules that call these; each keeps its own ``os`` name, so only that module sees the adapter
+# and the stock os module stays untouched.
+ADAPTED_MODULES = ("persistence.sqlite._state.dbfile", "tools.environments.local_secret_handoff",
+                 "persistence.sqlite._state.lockowners", "psutil._pslinux")
+_MISSING = {}
 
 
 class _Posix:
     def __getattr__(self, name):
-        return pread if name == "pread" else getattr(os, name)
+        return _MISSING[name] if name in _MISSING else getattr(os, name)
 
 
 def _adapt(module):
@@ -62,11 +89,11 @@ class _AdaptingLoader:
 
 
 class _AdaptingFinder:
-    """Adapt each PREAD_MODULES entry when it is first imported, not eagerly at startup."""
+    """Adapt each ADAPTED_MODULES entry when it is first imported, not eagerly at startup."""
 
     @staticmethod
     def find_spec(name, path=None, target=None):
-        if name not in PREAD_MODULES:
+        if name not in ADAPTED_MODULES:
             return None
         for finder in sys.meta_path:
             if isinstance(finder, _AdaptingFinder) or not hasattr(finder, "find_spec"):
@@ -80,9 +107,12 @@ class _AdaptingFinder:
 
 
 def install():
-    """Give the modules in PREAD_MODULES a native pread when stock os lacks one."""
+    """Give the modules in ADAPTED_MODULES whichever of the four functions stock os lacks."""
     global _pread
-    if hasattr(os, "pread"):
+    _MISSING.update((name, function) for name, function in
+                    (("pread", pread), ("makedev", makedev), ("major", major), ("minor", minor))
+                    if not hasattr(os, name))
+    if not _MISSING:
         return False
     import __graalpython__
     if __graalpython__.posix_module_backend() != "native":
@@ -94,7 +124,7 @@ def install():
         _pread = library.pread
         _pread.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_longlong]
         _pread.restype = ctypes.c_ssize_t
-    for name in PREAD_MODULES:
+    for name in ADAPTED_MODULES:
         if name in sys.modules:
             _adapt(sys.modules[name])
     if not any(isinstance(f, _AdaptingFinder) for f in sys.meta_path):

@@ -1,118 +1,114 @@
-# Hermes on stock GraalPy
+# Hermes on GraalPy 25.6.5.1
 
-This directory contains the TrikeShed port additions. The upstream Hermes source
-outside this directory is retained at the revision recorded in `provenance.json`.
-Hermes runs its original CLI, agent loop, tools, OpenAI SDK, and SQLite session
-store. The standalone entry uses one stock GraalPy context in one JVM process.
+This directory holds the TrikeShed port additions. The upstream Hermes source outside it is kept at
+the revision in `provenance.json`. Hermes runs its own CLI, gateway, agent loop, tools, Anthropic and
+OpenAI SDKs and SQLite store inside one embedded GraalPy context per JVM process.
 
-The standalone terminal was verified with typed `/help`, a real NVIDIA Nemotron
-Ultra 550 turn calling `read_file` on `LICENSE`, the final model reply, native
-SQLite persistence, and `/quit` returning exit code 0. The sanitized evidence is
-in [`verification/standalone-agent-turn.json`](verification/standalone-agent-turn.json).
+## Runtime
 
-## Build and run in a normal terminal
+- GraalPy Community 25.6.5.1 (Python 3.13.14), embedded through the `org.graalvm.python` Gradle
+  plugin 25.6.5.1 and the polyglot 25.6.5.1 artifacts from Maven Central.
+- JDK 25. Verified on stock OpenJDK 25.0.5.1 on Linux x86_64.
+- **JIT.** The Graal 25.6.5.1 compiler needs a JVMCI JDK 25 (GraalVM or labsjdk). A stock OpenJDK
+  fails Truffle's JVMCI version check, so GraalPy runs interpreted there: it works, but slowly (about
+  70 s to bring the gateway up). `-Phermes.jit=auto` (the default) turns the JIT on only when the
+  JDK's `release` file says JVMCI or GraalVM. The JIT path has not been verified.
+- Verified on Linux only. macOS was the platform of the earlier 25.3 port and is untested on 25.6; Windows is not supported.
 
-The verified runtime is GraalPy Community 25.3.4.1, Python 3.13.14, with GraalVM
-Community JDK 25.0.4.1 on macOS ARM64. A 64-bit Linux native POSIX installation
-is supported by the positional-read bridge but has not been verified here.
-Windows is not supported by this bridge.
+## Build and run
 
-Install the matching GraalPy distribution and JDK, then run from the repository root:
+From `graalpy/jvm`:
 
 ```sh
-graalpy -m venv .venv-graalpy
-.venv-graalpy/bin/python -m pip install -r graalpy/requirements.txt
-mvn -f graalpy/jvm/pom.xml package dependency:copy-dependencies -DincludeScope=runtime
-java --enable-native-access=ALL-UNNAMED -Xmx2g \
-  -cp 'graalpy/jvm/target/classes:graalpy/jvm/target/dependency/*' \
-  borg.trikeshed.hermes.HermesGraalPy .venv-graalpy/bin/python
+./gradlew installHermesPython        # GraalPy venv in ../../.graalpy-env, plus venv/bin/hermes-python
+./gradlew run -Phermes.args="--version"
+./gradlew run                        # the `hermes` command (hermes_cli.main)
+./gradlew run -Phermes.entry=gateway # `hermes gateway run`
+./gradlew run -Phermes.entry=root -Phermes.args="--help"   # root cli.py main(), legacy flags
+./gradlew run -Phermes.entry=module -Phermes.module=pytest -Phermes.args="-q tests/plugins"
 ```
 
-Pass normal `cli.py` arguments after the interpreter path, for example `--help`,
-`--resume SESSION_ID`, or `--toolsets terminal,file`. This invokes the original
-`cli.main` and its interactive TUI on the terminal's actual input/output. It does
-not start the Hermes gateway or TrikeShed server. Run each concurrent CLI in a
-separate JVM process; do not create another native Python context in that process.
+`-Phermes.home=/path` sets `HERMES_HOME` for the run. Until the GraalPy path earns more confidence,
+these Gradle options stand in for root `main()`; there is no separate `hermes` shell wrapper.
 
-`requirements.txt` is the exact installed-package freeze from the working port.
-It is a snapshot of the CLI core, not upstream Hermes' full optional dependency
-set. Native packages may require a C/Rust toolchain to build for GraalPy.
-Optional integrations remain subject to their real dependencies and are not
-replaced with stubs.
+Package builds use PyPI. Where pip's default index is unreachable, set
+`PIP_INDEX_URL=https://pypi.org/simple`. Pillow needs the libjpeg and zlib headers to build.
+`graalpy/requirements.txt` is the package list the plugin installs: the CLI and gateway core, pinned
+to upstream's versions where they build on GraalPy, not upstream's full optional set.
 
-## Provider configuration
+## Provider
 
-Use stock Hermes configuration and credentials. A separate `HERMES_HOME`
-keeps port sessions and configuration separate from another Hermes installation.
-The verified provider configuration is:
+Anthropic is the default provider and `claude-sonnet-5-5` the default model, the cost-safe pick in
+upstream's catalog. `graalpy/cli.py` sets `HERMES_INFERENCE_PROVIDER=anthropic` only when nothing else
+does, so flags, the environment and `config.yaml` still override it. `config.example.yaml` is a
+starting `config.yaml`.
+
+The key comes from `ANTHROPIC_API_KEY`, in the environment or the Hermes home's `.env`. No key is
+committed or hard-coded. Upstream's Claude subscription OAuth path (`agent/anthropic_credentials.py`)
+reuses Claude Code's OAuth client and credentials; Anthropic's terms do not allow a third-party client
+to use a Claude subscription that way, so this port does not extend or advertise it. Use an API key.
+
+## A2A
+
+Upstream's `plugins/platforms/a2a` runs unchanged under the gateway. Enable it in `config.yaml`:
 
 ```yaml
-model:
-  provider: nvidia
-  default: nvidia/nemotron-3-ultra-550b-a55b
-  base_url: https://integrate.api.nvidia.com/v1
-  key_env: NVIDIA_API_KEY
+gateway:
+  platforms:
+    a2a:
+      enabled: true
+      extra: {port: 9911}
 ```
 
-Supply `NVIDIA_API_KEY` through the environment or the private `.env` belonging to
-that Hermes home. No credentials, profiles, sessions, databases, or cache files
-are included in this port.
+## What the port changes, and why
 
-`config.example.yaml` contains this configuration and disables automatic title
-model upgrades, keeping auxiliary model selection from drifting to another
-model. Copy it to the separate Hermes home's `config.yaml`, and export your
-existing `NVIDIA_API_KEY` in your terminal before launch. The stock NVIDIA
-resolver reads this provider-specific key; a generic `model.api_key` is not a
-substitute.
+Every bridge is in `bridges/`, checks for itself whether it is needed, and is a no-op on CPython.
+`trikeshed_site.install()` runs them; the venv's `trikeshed_graalpy.pth` (written by
+`installHermesPython`) calls it at site start, so `sys.executable` subprocesses get them too.
 
-## Compatibility boundaries
+- `trikeshed_nodelete.py`: GraalPy unmaps native extension libraries when its context closes, and
+  Rust (PyO3) extensions such as jiter, pydantic-core and cryptography then crash the JVM at exit
+  (SIGSEGV, exit 134) in their thread-local destructors. Each extension is reopened with
+  `RTLD_NODELETE` as it loads, as CPython never unloads them.
+- `trikeshed_signals.py`: asyncio's `add_signal_handler` relies on the C handler writing to the wakeup
+  fd, which GraalPy never does, so the gateway ignored SIGINT and SIGTERM. Each loop that registers a
+  signal gets a real Python handler and a selector that waits at most 0.25 s.
+- `trikeshed_posix.py`: GraalPy's native `os` lacks `pread`, `makedev`, `major` and `minor`. A libc
+  `pread` and the glibc and Darwin device-number formulas go only to the modules that call them.
+- `trikeshed_sqlite.py`: SQLite refuses COMMIT while a write statement is still stepping, such as an
+  `UPDATE ... RETURNING` read with `fetchone()`. CPython frees the dropped cursor at once; GraalPy
+  only at garbage collection, so the commit failed with "SQL statements in progress". On exactly that
+  error a connection collects garbage once and commits again.
+- `trikeshed_contextvars.py`: GraalPy lacks `ContextVar.name`; the names come from
+  `gateway.session_context`'s own source.
+- `jvm/src/main/java/.../PythonBlake2Provider.java`: GraalPy 25.6 asks JCA for `BLAKE2B-<bytes>`;
+  BouncyCastle registers bit lengths only. BouncyCastle itself now comes from
+  `python-bouncycastle-support`, which GraalPy 25.4+ split out of the language jar.
+- `venv/bin/hermes-python` is `sys.executable`: the plugin's `venv/bin/python` runs without
+  BouncyCastle, the provider or the bridges, so Hermes' subprocesses (the background gateway, tool
+  workers, cron) use this launcher on the project's classpath instead.
+- `graalpy/cli.py` sets `HERMES_DISABLE_LAZY_INSTALLS=1` unless set: Hermes' lazy installs fetch a
+  CPython 3.14 toolchain and build uv venvs, which a GraalPy process cannot use.
+- `gradle.properties` skips the plugin's post-install `compileall`, because GraalPy rejects the
+  `"\N{ESC}"` alias in `websockets/cli.py`.
 
-`bridges/trikeshed_contextvars.py` retains the actual names declared by
-`gateway.session_context` when GraalPy lacks `ContextVar.name`. It validates that
-source's AST and fails when the expected shape changes. It does not replace
-`contextvars` or alter the upstream file.
+## Known gaps
 
-`bridges/trikeshed_posix.py` supplies a genuine libc `pread` only to
-`hermes_state_dbfile` when native GraalPy lacks `os.pread`. File descriptor
-ownership remains with Hermes. It requires GraalPy's native POSIX backend.
-
-`jvm/PythonBlake2Provider.kt` is the original hosted JCA provider. The Java
-equivalent in `jvm/src/main/java` makes the same byte-to-bit correction using
-Bouncy Castle's actual BLAKE2b implementation. GraalPy 25.3 requests names such as
-`BLAKE2B-16` for a 16-byte digest; the stock provider exposes bit-length names.
-Registering the provider before creating the context resolves this mismatch.
-Running this runtime's native `python cli.py` directly bypasses that registration
-and is not an equivalent supported invocation.
-
-The Java entry enables native POSIX I/O, native extensions, threads, processes,
-environment access, and stock Python signal handlers for this CLI. The latter
-are disabled by default when embedding; prompt_toolkit's main-thread input loop
-requires them. The entry also passes the actual console's interactive status
-and awaits the original CLI workers before closing its session registry and
-context. Python has no Java class access. Actual
-Python `open`, `subprocess`, HTTPX, and OpenAI remain the stock implementations.
+- Interpreted only on stock OpenJDK, as above. Tests with millisecond budgets fail under the
+  interpreter and pass on CPython: the VS Code image probe's 50 ms reply window over a PTY, and a
+  10 ms cache TTL in `test_auxiliary_client.py`.
+- The interactive TUI and kitty graphics were checked headless and under a pseudo-terminal (terminal
+  detection, the kitty APC transmit, 24-bit half-blocks), not on a real kitty or xterm screen.
+- `verification/*.json` are from the earlier 25.3.4.1 port on macOS and an NVIDIA model; they do not
+  describe this runtime.
 
 ## TrikeShed hosting
 
-The four files under `bridges/` are copied verbatim from the working TrikeShed
-port. The standalone CLI imports only the two compatibility adapters above.
-
-`trikeshed_cli_worker.py` hosts the actual `HermesCLI.run()` loop with native
-terminal transport, admission/completion receipts, resize, session resume, and
-awaited shutdown. Its `start(host_call, ...)` API requires the real TrikeShed host
-crossing. `trikeshed_modelmux.py` registers the optional `trikeshed` provider;
-other providers still use the genuine Hermes SDK path. Its SSE adapter buffers a
-completed response and does not claim network streaming.
-
-Host-owned ModelMux delegates are `mux_catalog` and `mux_completion`; progress
-uses `sleeve_progress`, and CLI exit reports through `sleeve_cli_closed`.
-The hosted bootstrap binds the real delegates before
-starting the worker. A no-op callback is not an implementation of that contract.
-The standalone CLI does not register this provider or emulate these delegates.
+`trikeshed_cli_worker.py` and `trikeshed_modelmux.py` are copied from the working TrikeShed port and
+are used only when TrikeShed hosts the CLI. The standalone launcher does not import them.
 
 ## License
 
-The original Hermes source remains under its upstream MIT license. The additions
-in `graalpy/` are copied or derived from TrikeShed, copyright Glamdring
-Incorporated, under AGPLv3; see `LICENSE` and `NOTICE.md` in this directory.
-Runtime and dependency artifacts retain their own licenses and are not vendored.
+The original Hermes source keeps its upstream MIT license. The additions in `graalpy/` are copied or
+derived from TrikeShed, copyright Glamdring Incorporated, under AGPLv3; see `LICENSE` and `NOTICE.md`
+here. Runtime and dependency artifacts keep their own licenses and are not vendored.
