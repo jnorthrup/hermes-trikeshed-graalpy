@@ -1,8 +1,7 @@
-"""Native positional reads for Hermes' retained SQLite-header descriptors."""
+"""Native positional reads for the Hermes modules that call os.pread, which GraalPy 25.6 lacks."""
 
 import ctypes
 import errno
-import importlib
 import operator
 import os
 import sys
@@ -29,13 +28,59 @@ def pread(fd, length, offset):
             raise OSError(error, os.strerror(error))
 
 
+# Upstream modules whose positional reads need pread; each keeps its own ``os`` name, so only
+# that module sees the adapter and the stock os module stays untouched.
+PREAD_MODULES = ("persistence.sqlite._state.dbfile", "tools.environments.local_secret_handoff")
+
+
 class _Posix:
     def __getattr__(self, name):
         return pread if name == "pread" else getattr(os, name)
 
 
+def _adapt(module):
+    if isinstance(module.os, _Posix):
+        return
+    if module.os is not os:
+        raise RuntimeError(f"{module.__name__} already has a different OS adapter")
+    module.os = _Posix()
+
+
+class _AdaptingLoader:
+    def __init__(self, loader):
+        self._loader = loader
+
+    def create_module(self, spec):
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module):
+        self._loader.exec_module(module)
+        _adapt(module)
+
+    def __getattr__(self, name):
+        return getattr(self._loader, name)
+
+
+class _AdaptingFinder:
+    """Adapt each PREAD_MODULES entry when it is first imported, not eagerly at startup."""
+
+    @staticmethod
+    def find_spec(name, path=None, target=None):
+        if name not in PREAD_MODULES:
+            return None
+        for finder in sys.meta_path:
+            if isinstance(finder, _AdaptingFinder) or not hasattr(finder, "find_spec"):
+                continue
+            spec = finder.find_spec(name, path, target)
+            if spec is not None:
+                if spec.loader is not None:
+                    spec.loader = _AdaptingLoader(spec.loader)
+                return spec
+        return None
+
+
 def install():
-    """Adapt only the donor header-probe module when stock os lacks pread."""
+    """Give the modules in PREAD_MODULES a native pread when stock os lacks one."""
     global _pread
     if hasattr(os, "pread"):
         return False
@@ -49,10 +94,9 @@ def install():
         _pread = library.pread
         _pread.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_longlong]
         _pread.restype = ctypes.c_ssize_t
-    module = importlib.import_module("hermes_state_dbfile")
-    if isinstance(module.os, _Posix):
-        return True
-    if module.os is not os:
-        raise RuntimeError("SQLite header probe already has a different OS adapter")
-    module.os = _Posix()
+    for name in PREAD_MODULES:
+        if name in sys.modules:
+            _adapt(sys.modules[name])
+    if not any(isinstance(f, _AdaptingFinder) for f in sys.meta_path):
+        sys.meta_path.insert(0, _AdaptingFinder())
     return True

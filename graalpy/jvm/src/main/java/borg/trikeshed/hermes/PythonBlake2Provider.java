@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.bouncycastle.crypto.digests.Blake2bDigest;
 
-/** GraalPy 25.x asks JCA for BLAKE2B-<bytes>; JDK providers name bit lengths, and 25.4+ ship no BLAKE2. */
+/** GraalPy 25.6 asks JCA for BLAKE2B-<digest bytes>; BouncyCastle registers only BLAKE2B-<bits> (160/256/384/512). */
 public final class PythonBlake2Provider extends Provider {
     public PythonBlake2Provider() {
         super("TrikeShedGraalPyBlake2", "1.0", "GraalPy BLAKE2b byte-length bridge");

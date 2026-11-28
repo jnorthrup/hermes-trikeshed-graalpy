@@ -11,17 +11,30 @@ import runpy
 import sys
 import threading
 
+# The launcher's own directory sits first on sys.path; without this, `import cli` (the root main())
+# would import this file a second time instead of the repository's cli.py.
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
+
 import trikeshed_contextvars
 import trikeshed_posix
+import trikeshed_signals
 
 trikeshed_contextvars.install()
 trikeshed_posix.install()
+trikeshed_signals.install()
 
 # Anthropic out of the box: with no saved model config, the provider resolves to anthropic and the
 # model to the provider's cost-safe default (Claude Sonnet 5.5). --provider/--model, the saved
 # config, or HERMES_INFERENCE_PROVIDER in the environment still win. The key comes from
 # ANTHROPIC_API_KEY in the environment or the Hermes home's .env; none is ever set here.
 os.environ.setdefault("HERMES_INFERENCE_PROVIDER", "anthropic")
+
+# Hermes' package manager otherwise downloads a CPython 3.14 toolchain and builds uv venvs under
+# HERMES_HOME/installs for extras and plugins. Those venvs are CPython, not this GraalPy process, so
+# the GraalPy port runs on the packages Gradle installed (graalpy/requirements.txt) and refuses lazy
+# installs, as the official Docker image does. HERMES_DISABLE_LAZY_INSTALLS=0 restores them.
+os.environ.setdefault("HERMES_DISABLE_LAZY_INSTALLS", "1")
 
 _entry = os.environ.pop("HERMES_GRAALPY_ENTRY", "hermes") or "hermes"
 _module = os.environ.pop("HERMES_GRAALPY_MODULE", "")
@@ -70,3 +83,8 @@ finally:
     registry = sys.modules.get("hermes_state_registry")
     if registry is not None and hasattr(registry, "close_all"):
         registry.close_all()
+
+# Leave through SystemExit even on a normal return. A context closed after a plain return finalizes
+# GraalPy's C API and unloads the Rust (PyO3) extensions (jiter, pydantic-core, cryptography); the JVM
+# then dies with SIGSEGV in their thread-local destructors at process exit. The exit path doesn't.
+raise SystemExit(0)

@@ -1,5 +1,6 @@
 /* Copyright (c) Glamdring Incorporated. SPDX-License-Identifier: AGPL-3.0-only */
-// Hermes on GraalPy 25.6.5.1 with the Graal 25.6.5.1 JIT on a JDK 25 with JVMCI.
+// Hermes on GraalPy 25.6.5.1. The Graal 25.6.5.1 JIT needs a JVMCI JDK 25 (GraalVM or labsjdk);
+// on a stock OpenJDK, Truffle has no optimized runtime and GraalPy runs interpreted.
 //
 // Entry points (until the GraalPy path earns more confidence, Gradle stands in for root main()):
 //   ./gradlew run                                  hermes_cli.main:main   (the `hermes` command)
@@ -7,7 +8,7 @@
 //   ./gradlew run -Phermes.entry=gateway           `hermes gateway run`
 //   ./gradlew run -Phermes.entry=module -Phermes.module=pytest
 //   ./gradlew run -Phermes.args="chat -q hello"    arguments, shell-split
-//   -Phermes.jit=false                             interpreter only (no JVMCI)
+//   -Phermes.jit=auto|true|false                   auto (default): JIT only on a JVMCI JDK
 //   -Phermes.home=/path                            HERMES_HOME for this run
 import org.gradle.api.tasks.JavaExec
 
@@ -30,8 +31,10 @@ dependencies {
     implementation("org.graalvm.polyglot:polyglot:$graalVersion")
     implementation("org.graalvm.polyglot:python-community:$graalVersion")
     implementation("org.graalvm.python:python-embedding:$graalVersion")
-    // BLAKE2b for hashlib: GraalPy asks JCA for BLAKE2B-<bytes>; PythonBlake2Provider answers with BC's digest.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.85")
+    // GraalPy 25.4+ moved BouncyCastle out of python-language: hashlib's BLAKE2b/BLAKE2s and encrypted
+    // legacy PEM keys need this service module. Its POM marks the BouncyCastle jars optional, so name them.
+    implementation("org.graalvm.python:python-bouncycastle-support:$graalVersion")
+    for (bc in listOf("bcprov", "bcpkix", "bcutil")) implementation("org.bouncycastle:$bc-jdk18on:1.85")
     graalCompiler("org.graalvm.compiler:compiler:$graalVersion")
 }
 
@@ -62,7 +65,7 @@ fun shellSplit(s: String): List<String> {
 tasks.named<JavaExec>("run") {
     standardInput = System.`in`
     workingDir = repoRoot
-    val jit = prop("hermes.jit") != "false"
+    val jitMode = prop("hermes.jit") ?: "auto"
     val entry = prop("hermes.entry") ?: "hermes"
     systemProperty("hermes.root", repoRoot.path)
     systemProperty("hermes.venv", repoRoot.resolve(".graalpy-env/venv").path)
@@ -71,9 +74,17 @@ tasks.named<JavaExec>("run") {
     prop("hermes.home")?.let { environment("HERMES_HOME", it) }
     environment("TERM", System.getenv("TERM") ?: "xterm-256color")
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow", "-Xss16m", "-Xmx3g")
-    if (jit) jvmArgs("-XX:+UnlockExperimentalVMOptions", "-XX:+EnableJVMCI",
-        "--upgrade-module-path=${graalCompiler.asPath}")
-    else jvmArgs("-Dpolyglot.engine.WarnInterpreterOnly=false")
+    doFirst {
+        // A JVMCI JDK says so in its release file (labsjdk: "-jvmci-" in the runtime version;
+        // GraalVM: GRAALVM_VERSION). A stock OpenJDK fails Truffle's JVMCI version check.
+        val release = javaLauncher.get().metadata.installationPath.file("release").asFile
+        val jvmci = release.isFile && release.readText().let { "jvmci" in it || "GRAALVM_VERSION" in it }
+        val jit = when (jitMode) { "true" -> true; "false" -> false; else -> jvmci }
+        if (jit) jvmArgs("-XX:+UnlockExperimentalVMOptions", "-XX:+EnableJVMCI",
+            "--upgrade-module-path=${graalCompiler.asPath}")
+        else jvmArgs("-Dpolyglot.engine.WarnInterpreterOnly=false")
+        logger.info("hermes: JIT ${if (jit) "on" else "off"} (hermes.jit=$jitMode, JVMCI JDK=$jvmci)")
+    }
     args(prop("hermes.args")?.let { shellSplit(it) } ?: emptyList<String>())
     dependsOn("graalPyInstallPackages")
 }
