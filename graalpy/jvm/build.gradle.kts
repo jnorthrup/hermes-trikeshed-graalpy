@@ -30,6 +30,8 @@ dependencies {
     implementation("org.graalvm.polyglot:polyglot:$graalVersion")
     implementation("org.graalvm.polyglot:python-community:$graalVersion")
     implementation("org.graalvm.python:python-embedding:$graalVersion")
+    // BLAKE2b for hashlib: GraalPy asks JCA for BLAKE2B-<bytes>; PythonBlake2Provider answers with BC's digest.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.85")
     graalCompiler("org.graalvm.compiler:compiler:$graalVersion")
 }
 

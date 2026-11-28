@@ -4,6 +4,7 @@ package borg.trikeshed.hermes;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import org.graalvm.polyglot.Context;
@@ -34,6 +35,7 @@ public final class HermesGraalPy {
         argv.add(root.resolve("graalpy/cli.py").toString());
         argv.addAll(List.of(args));
         boolean interactive = System.console() != null;
+        Security.addProvider(new PythonBlake2Provider());
         try (Context context = Context.newBuilder("python")
                 .allowExperimentalOptions(true)
                 .allowHostAccess(HostAccess.NONE).allowHostClassLookup(name -> false)
