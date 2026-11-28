@@ -586,7 +586,9 @@ def get_default_model_for_provider(provider: str) -> str:
         # fetched live; its curated snapshot carries the default).
         if preferred and (preferred in models or not models):
             return preferred
-    return models[0] if models else ""
+    # Cost-safe means never silently landing on an Anthropic frontier tier (Opus/Fable): the static
+    # rows list those first for the picker, so take the first non-frontier id when there is one.
+    return next((mid for mid in models if not _is_anthropic_frontier_tier(mid)), models[0]) if models else ""
 
 
 def _openrouter_model_is_free(pricing: Any) -> bool:
