@@ -1,0 +1,58 @@
+{
+  "upstream": {
+    "repository": "https://github.com/NousResearch/hermes-agent",
+    "revision": "d6ed9a267f3a6a9edd6664909dbe16b221c31af5",
+    "committed_at": "2026-11-28T15:35:40Z",
+    "previous_port_revision": "e06df9c2eae6901f4c88f464e0ae6e753c0428b8"
+  },
+  "trikeshed": {
+    "repository": "https://github.com/jnorthrup/TrikeShed",
+    "reference_commit": "7e5a54020e2813e8e6aba7af9f6b60f0965f981c",
+    "source_state": "Port files exported from the working tree; byte hashes below identify the exact exported bridges.",
+    "license": "AGPL-3.0-only",
+    "copyright": "Glamdring Incorporated"
+  },
+  "runtime": {
+    "distribution": "GraalPy Community (embedded, Maven Central)",
+    "version": "25.6.5.1",
+    "python": "3.13.14",
+    "gradle_plugin": "org.graalvm.python 25.6.5.1",
+    "gradle": "9.9.3",
+    "verified_jdk": "OpenJDK 25.0.5.1 (stock, no JVMCI)",
+    "verified_platform": "linux-x86_64",
+    "jit": "off: Truffle needs a JVMCI JDK 25 (GraalVM or labsjdk); stock OpenJDK runs interpreted"
+  },
+  "requirements_sha256": "e765c059c051554008b962dd77a21ea95c786488ee3d34f89bd64c803def48f3",
+  "bridge_sha256": {
+    "bridges/trikeshed_cli_worker.py": "902629b447b017a7ee14d3a6c338f93f6d7178856906747a57b544f9f5e0681d",
+    "bridges/trikeshed_contextvars.py": "2d2954f9ef1ad3f8441e99d7fb2a0bc1f2785e4f284ccbb84b0ee41c8cb0904d",
+    "bridges/trikeshed_modelmux.py": "82c7bc0c636477a271cdb6cbf8dc72bb69cbf721e6a3f2b4123e64c9472e8189",
+    "bridges/trikeshed_nodelete.py": "56c5fa525d9b41a8559d66551f4524c88a0d9c77a6c52cb71dafecfeb7ffe005",
+    "bridges/trikeshed_posix.py": "6f8961d25622c9d11d278f502871a8e7dd5587bfdbb96a4576f0124787f31376",
+    "bridges/trikeshed_signals.py": "96132ecc3008f92c6da2c1ffaf2d14965314721aebcaddb92260f21bfa586ead",
+    "bridges/trikeshed_site.py": "6d4ce52f0876489c6f9b006455ba3d4309c380de87a8ed159e550e70f59c9a62",
+    "bridges/trikeshed_sqlite.py": "7c3164243428445ad8b71e46e4a52af4eb689532f51bb595532d13213a818f0d"
+  },
+  "execution": {
+    "contexts_per_process": 1,
+    "posix_backend": "native",
+    "entries": {
+      "hermes": "hermes_cli.main:main",
+      "root": "cli.py main() via fire",
+      "gateway": "hermes gateway run",
+      "module": "runpy"
+    },
+    "sys_executable": ".graalpy-env/venv/bin/hermes-python",
+    "default_provider": "anthropic",
+    "default_model": "claude-sonnet-5-5",
+    "lazy_installs": "disabled (HERMES_DISABLE_LAZY_INSTALLS=1)"
+  },
+  "standalone": {
+    "entry": "borg.trikeshed.hermes.HermesGraalPy",
+    "bootstrap": "graalpy/cli.py",
+    "build": "graalpy/jvm/build.gradle.kts",
+    "jca_provider": "graalpy/jvm/src/main/java/borg/trikeshed/hermes/PythonBlake2Provider.java",
+    "java_release": 25,
+    "verification_files_note": "verification/*.json describe the earlier 25.3.4.1 port on macOS, not this runtime"
+  }
+}
