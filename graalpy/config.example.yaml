@@ -1,0 +1,8 @@
+# Copy to <HERMES_HOME>/config.yaml. The key comes from ANTHROPIC_API_KEY in the environment or the
+# Hermes home's .env; never put it here.
+model:
+  provider: anthropic
+  default: claude-sonnet-5-5
+auxiliary:
+  title_generation:
+    model_upgrade_enabled: false

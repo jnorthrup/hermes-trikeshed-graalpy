@@ -74,6 +74,10 @@ async def bind_listener(
     except BaseException:
         await runner.cleanup()
         raise
+    # The port actually bound, for readers that must not load the adapter (the dashboard topology).
+    write = getattr(adapter, "_write_runtime_status_safe", None)
+    if callable(write):
+        write("listener", listener_base=listener_base_url(host, port))
     return runner
 
 
@@ -126,6 +130,12 @@ async def dispatch_profile_ingress(
     from aiohttp import web
     from aiohttp.web_urldispatcher import MatchInfoError
     candidates = shared_ingress_apps(runner, profile)
+    from gateway.run_runtime import profile_parked
+    if not candidates and profile_parked(runner, profile):
+        # Its adapters come back with it (a rescan or restart): the platform retries a 503.
+        from gateway.parked_route_refusal import ParkedRouteRefused
+        raise web.HTTPServiceUnavailable(text="Profile temporarily unavailable; retry",
+                                         headers=ParkedRouteRefused.headers)
     if not profile or not candidates:
         raise web.HTTPNotFound(text="Unknown or unconfigured profile")
     rel_url = request.rel_url.with_path("/" + tail.lstrip("/"), keep_query=True, keep_fragment=True)
