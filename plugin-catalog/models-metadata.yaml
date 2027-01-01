@@ -1,0 +1,38 @@
+name: models-metadata
+title: models-metadata
+repo: https://github.com/0xCopy/models-metadata
+sha: "709fb5ac5e512cce6a4ff0b9341ce2f3a3188513"
+subdir: "integrations/hermes/client/models-metadata"
+description: >-
+  Live model catalogs from each provider's own /models API, cached for 24 hours under
+  $HERMES_HOME/models-metadata/live-models, with listing-item metadata interpreted for model
+  selection: non-chat items (embeddings, rerankers, detectors, generation-only endpoints) are
+  filtered, context windows and tool/reasoning/structured-output capability flags fill the
+  picker and /model summary, and the provider's listing replaces the hardcoded provider model list
+  (curated list kept as fallback when no listing is reachable or no credential is in scope). Also
+  registers the models_metadata tool: live_models / validate_model against that catalog, plus
+  lenient grammar validation of models-metadata facts and listing documents (validate_facts,
+  validate_listing, grammar, capture_check) whose findings are warnings, never exceptions.
+  Disclosure — opens HTTPS requests to the configured provider's /models endpoint (or {base_url}/models)
+  when a listing is fetched or a picker opens, caching the listing and item metadata on disk;
+  reads provider credentials through Hermes' own auth/env resolution (never stores them; the
+  cache filename carries a short credential digest, not the key); and, at plugin register,
+  wires the catalog into the running process in memory by replacing provider_model_ids /
+  cached_provider_model_ids and the context/capability lookups, keeping Hermes' originals as
+  fallback. No core file is edited and no provider route is changed.
+maintainer: jnorthrup
+tier: community
+category: models
+requires_hermes: ">=0.21.5"
+docs_url: https://github.com/0xCopy/models-metadata#readme
+version: "0.3.0"
+readme: true
+known_issues:
+  - "No Hermes hook exists for the /model provider catalog, so the plugin wires the picker in memory at register; a future core release changing those functions falls back to Hermes' original behavior."
+  - "Fetches the provider's /models endpoint when the picker opens or live_models runs; a failed fetch serves a stale 24h cache copy with a warning, and the curated list without one."
+capabilities:
+  provides_tools:
+    - models_metadata
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []
