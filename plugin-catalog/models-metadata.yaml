@@ -1,7 +1,7 @@
 name: models-metadata
 title: models-metadata
 repo: https://github.com/0xCopy/models-metadata
-sha: "709fb5ac5e512cce6a4ff0b9341ce2f3a3188513"
+sha: "4a05815c05a9942055529dcff99d9bb9612095f0"
 subdir: "integrations/hermes/client/models-metadata"
 description: >-
   Live model catalogs from each provider's own /models API, cached for 24 hours under
@@ -15,11 +15,13 @@ description: >-
   validate_listing, grammar, capture_check) whose findings are warnings, never exceptions.
   Disclosure — opens HTTPS requests to the configured provider's /models endpoint (or {base_url}/models)
   when a listing is fetched or a picker opens, caching the listing and item metadata on disk;
-  reads provider credentials through Hermes' own auth/env resolution (never stores them; the
-  cache filename carries a short credential digest, not the key); and, at plugin register,
-  wires the catalog into the running process in memory by replacing provider_model_ids /
-  cached_provider_model_ids and the context/capability lookups, keeping Hermes' originals as
-  fallback. No core file is edited and no provider route is changed.
+  reads provider credentials through Hermes' public secret scope, the profile's own
+  resolve_api_key_secret hook, and profile.env_vars (never stores them; the cache filename
+  carries a short credential digest, not the key); and, at plugin register, re-registers each
+  api_key ProviderProfile through the public providers.register_provider API as a subclass whose
+  documented ProviderProfile hooks read the 24h cache (picker_catalog, live_context_length,
+  get_model_context_length, model_capabilities). No core module is imported privately, no core
+  file is edited, and no core function is replaced in place.
 maintainer: jnorthrup
 tier: community
 category: models
@@ -28,7 +30,7 @@ docs_url: https://github.com/0xCopy/models-metadata#readme
 version: "0.3.0"
 readme: true
 known_issues:
-  - "No Hermes hook exists for the /model provider catalog, so the plugin wires the picker in memory at register; a future core release changing those functions falls back to Hermes' original behavior."
+  - "Wires the picker through providers.register_provider wrapping each api_key ProviderProfile with documented hooks; providers with their own built-in catalog fetcher in core (openai, anthropic, openrouter, ...) keep that fetcher, while other providers (e.g. nvidia) use the plugin's live picker_catalog."
   - "Fetches the provider's /models endpoint when the picker opens or live_models runs; a failed fetch serves a stale 24h cache copy with a warning, and the curated list without one."
 capabilities:
   provides_tools:
